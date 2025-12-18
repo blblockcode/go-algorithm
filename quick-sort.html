@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>快速排序 - Go实现</title>
+    <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/atom-one-dark.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/go.min.js"></script>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <a href="index.html" class="back-link">← 返回首页</a>
+            <h1>快速排序</h1>
+            <p class="subtitle">使用Go实现的高效排序算法</p>
+        </header>
+        
+        <main>
+            <section class="description">
+                <h2>算法说明</h2>
+                <p>快速排序是一种分治算法，通过选择一个基准元素，将数组分为两部分，小于基准的在左边，大于基准的在右边，然后递归排序。</p>
+                <h3>特点：</h3>
+                <ul>
+                    <li>平均时间复杂度：O(n log n)</li>
+                    <li>最坏时间复杂度：O(n²)（数组已排序时）</li>
+                    <li>空间复杂度：O(log n)（递归栈）</li>
+                    <li>不稳定排序</li>
+                </ul>
+            </section>
+            
+            <section class="code-section">
+                <h2>基础实现</h2>
+                <p>时间复杂度：O(n log n)，空间复杂度：O(log n)</p>
+                <pre><code class="language-go">package main
+
+import "fmt"
+
+// QuickSort 快速排序
+func QuickSort(arr []int) {
+    if len(arr) < 2 {
+        return
+    }
+    quickSort(arr, 0, len(arr)-1)
+}
+
+func quickSort(arr []int, left, right int) {
+    if left >= right {
+        return
+    }
+    
+    pivot := partition(arr, left, right)
+    quickSort(arr, left, pivot-1)
+    quickSort(arr, pivot+1, right)
+}
+
+// partition 分区函数
+func partition(arr []int, left, right int) int {
+    pivot := arr[right] // 选择最右边元素作为基准
+    i := left - 1
+    
+    for j := left; j < right; j++ {
+        if arr[j] < pivot {
+            i++
+            arr[i], arr[j] = arr[j], arr[i]
+        }
+    }
+    
+    i++
+    arr[i], arr[right] = arr[right], arr[i]
+    return i
+}
+
+func main() {
+    arr := []int{64, 34, 25, 12, 22, 11, 90}
+    fmt.Printf("原数组: %v\n", arr)
+    
+    QuickSort(arr)
+    fmt.Printf("排序后: %v\n", arr)
+    // 输出: 排序后: [11 12 22 25 34 64 90]
+}
+</code></pre>
+
+                <h2>三路快排（处理重复元素）</h2>
+                <pre><code class="language-go">// QuickSort3Way 三路快速排序
+func QuickSort3Way(arr []int) {
+    if len(arr) < 2 {
+        return
+    }
+    quickSort3Way(arr, 0, len(arr)-1)
+}
+
+func quickSort3Way(arr []int, left, right int) {
+    if left >= right {
+        return
+    }
+    
+    lt, gt := partition3Way(arr, left, right)
+    quickSort3Way(arr, left, lt-1)
+    quickSort3Way(arr, gt+1, right)
+}
+
+// partition3Way 三路分区
+// 返回: [left, lt) < pivot, [lt, gt] = pivot, (gt, right] > pivot
+func partition3Way(arr []int, left, right int) (int, int) {
+    pivot := arr[left]
+    lt := left      // arr[left+1...lt] < pivot
+    i := left + 1   // arr[lt+1...i-1] = pivot
+    gt := right + 1 // arr[gt...right] > pivot
+    
+    for i < gt {
+        if arr[i] < pivot {
+            lt++
+            arr[i], arr[lt] = arr[lt], arr[i]
+            i++
+        } else if arr[i] > pivot {
+            gt--
+            arr[i], arr[gt] = arr[gt], arr[i]
+        } else {
+            i++
+        }
+    }
+    
+    arr[left], arr[lt] = arr[lt], arr[left]
+    return lt, gt
+}
+
+func main() {
+    arr := []int{4, 2, 1, 3, 2, 4, 5, 2, 3}
+    fmt.Printf("原数组: %v\n", arr)
+    
+    QuickSort3Way(arr)
+    fmt.Printf("排序后: %v\n", arr)
+    // 输出: 排序后: [1 2 2 2 3 3 4 4 5]
+}
+</code></pre>
+
+                <h2>随机化快排（避免最坏情况）</h2>
+                <pre><code class="language-go">package main
+
+import (
+    "math/rand"
+    "time"
+)
+
+// QuickSortRandom 随机化快速排序
+func QuickSortRandom(arr []int) {
+    rand.Seed(time.Now().UnixNano())
+    if len(arr) < 2 {
+        return
+    }
+    quickSortRandom(arr, 0, len(arr)-1)
+}
+
+func quickSortRandom(arr []int, left, right int) {
+    if left >= right {
+        return
+    }
+    
+    pivot := partitionRandom(arr, left, right)
+    quickSortRandom(arr, left, pivot-1)
+    quickSortRandom(arr, pivot+1, right)
+}
+
+func partitionRandom(arr []int, left, right int) int {
+    // 随机选择基准
+    randomIndex := left + rand.Intn(right-left+1)
+    arr[randomIndex], arr[right] = arr[right], arr[randomIndex]
+    
+    pivot := arr[right]
+    i := left - 1
+    
+    for j := left; j < right; j++ {
+        if arr[j] < pivot {
+            i++
+            arr[i], arr[j] = arr[j], arr[i]
+        }
+    }
+    
+    i++
+    arr[i], arr[right] = arr[right], arr[i]
+    return i
+}
+</code></pre>
+
+                <h2>迭代实现（非递归）</h2>
+                <pre><code class="language-go">// QuickSortIterative 迭代快速排序
+func QuickSortIterative(arr []int) {
+    if len(arr) < 2 {
+        return
+    }
+    
+    stack := []int{0, len(arr) - 1}
+    
+    for len(stack) > 0 {
+        right := stack[len(stack)-1]
+        stack = stack[:len(stack)-1]
+        left := stack[len(stack)-1]
+        stack = stack[:len(stack)-1]
+        
+        if left >= right {
+            continue
+        }
+        
+        pivot := partition(arr, left, right)
+        
+        // 压入右半部分
+        stack = append(stack, pivot+1, right)
+        // 压入左半部分
+        stack = append(stack, left, pivot-1)
+    }
+}
+
+func main() {
+    arr := []int{10, 7, 8, 9, 1, 5}
+    fmt.Printf("原数组: %v\n", arr)
+    
+    QuickSortIterative(arr)
+    fmt.Printf("排序后: %v\n", arr)
+    // 输出: 排序后: [1 5 7 8 9 10]
+}
+</code></pre>
+
+                <h2>算法演示</h2>
+                <pre><code class="language-go">/*
+快速排序过程：[3, 6, 8, 10, 1, 2, 1]
+
+选择基准 pivot = 1 (最右边)
+
+第一轮分区：
+[3, 6, 8, 10, 1, 2, 1]
+ i=-1              j=0
+ 
+j=0: 3>1, 不交换, i=-1
+j=1: 6>1, 不交换, i=-1
+j=2: 8>1, 不交换, i=-1
+j=3: 10>1, 不交换, i=-1
+j=4: 1=1, i++, 交换 -> [1, 6, 8, 10, 3, 2, 1]
+j=5: 2>1, 不交换, i=0
+
+最后: i++, 交换arr[1]和arr[7] -> [1, 1, 8, 10, 3, 2, 6]
+                                     ↑ pivot位置
+
+递归左边: [1]  (已排序)
+递归右边: [8, 10, 3, 2, 6]
+
+继续分区右边...最终结果: [1, 1, 2, 3, 6, 8, 10]
+
+
+三路快排处理重复元素：
+原数组: [4, 2, 1, 3, 2, 4, 5, 2, 3]
+选择 pivot = 4
+
+分区结果:
+[1, 2, 2, 2, 3, 3] [4, 4] [5]
+ < 4              = 4    > 4
+
+递归左右两部分，中间相等部分不再递归
+*/
+</code></pre>
+
+                <h2>泛型实现（Go 1.18+）</h2>
+                <pre><code class="language-go">package main
+
+import "golang.org/x/exp/constraints"
+
+// QuickSortGeneric 泛型快速排序
+func QuickSortGeneric[T constraints.Ordered](arr []T) {
+    if len(arr) < 2 {
+        return
+    }
+    quickSortGeneric(arr, 0, len(arr)-1)
+}
+
+func quickSortGeneric[T constraints.Ordered](arr []T, left, right int) {
+    if left >= right {
+        return
+    }
+    
+    pivot := partitionGeneric(arr, left, right)
+    quickSortGeneric(arr, left, pivot-1)
+    quickSortGeneric(arr, pivot+1, right)
+}
+
+func partitionGeneric[T constraints.Ordered](arr []T, left, right int) int {
+    pivot := arr[right]
+    i := left - 1
+    
+    for j := left; j < right; j++ {
+        if arr[j] < pivot {
+            i++
+            arr[i], arr[j] = arr[j], arr[i]
+        }
+    }
+    
+    i++
+    arr[i], arr[right] = arr[right], arr[i]
+    return i
+}
+
+func main() {
+    // 整数排序
+    ints := []int{64, 34, 25, 12, 22}
+    QuickSortGeneric(ints)
+    fmt.Println(ints) // [12 22 25 34 64]
+    
+    // 浮点数排序
+    floats := []float64{3.2, 1.5, 4.8, 2.1}
+    QuickSortGeneric(floats)
+    fmt.Println(floats) // [1.5 2.1 3.2 4.8]
+    
+    // 字符串排序
+    strs := []string{"dog", "cat", "bird", "ant"}
+    QuickSortGeneric(strs)
+    fmt.Println(strs) // [ant bird cat dog]
+}
+</code></pre>
+
+                <h2>完整测试代码</h2>
+                <pre><code class="language-go">package main
+
+import (
+    "reflect"
+    "testing"
+)
+
+func TestQuickSort(t *testing.T) {
+    testCases := []struct {
+        input []int
+        want  []int
+    }{
+        {[]int{64, 34, 25, 12, 22, 11, 90}, []int{11, 12, 22, 25, 34, 64, 90}},
+        {[]int{5, 2, 3, 1}, []int{1, 2, 3, 5}},
+        {[]int{1}, []int{1}},
+        {[]int{}, []int{}},
+        {[]int{3, 3, 3}, []int{3, 3, 3}},
+    }
+    
+    for _, tc := range testCases {
+        arr := make([]int, len(tc.input))
+        copy(arr, tc.input)
+        QuickSort(arr)
+        
+        if !reflect.DeepEqual(arr, tc.want) {
+            t.Errorf("QuickSort(%v) = %v; want %v", tc.input, arr, tc.want)
+        }
+    }
+}
+
+func TestQuickSort3Way(t *testing.T) {
+    arr := []int{4, 2, 1, 3, 2, 4, 5, 2, 3}
+    want := []int{1, 2, 2, 2, 3, 3, 4, 4, 5}
+    
+    QuickSort3Way(arr)
+    
+    if !reflect.DeepEqual(arr, want) {
+        t.Errorf("QuickSort3Way = %v; want %v", arr, want)
+    }
+}
+
+func TestQuickSortIterative(t *testing.T) {
+    arr := []int{10, 7, 8, 9, 1, 5}
+    want := []int{1, 5, 7, 8, 9, 10}
+    
+    QuickSortIterative(arr)
+    
+    if !reflect.DeepEqual(arr, want) {
+        t.Errorf("QuickSortIterative = %v; want %v", arr, want)
+    }
+}
+
+// 性能测试
+func BenchmarkQuickSort(b *testing.B) {
+    arr := make([]int, 1000)
+    for i := range arr {
+        arr[i] = 1000 - i
+    }
+    
+    b.ResetTimer()
+    for i := 0; i < b.N; i++ {
+        temp := make([]int, len(arr))
+        copy(temp, arr)
+        QuickSort(temp)
+    }
+}
+
+func BenchmarkQuickSort3Way(b *testing.B) {
+    arr := make([]int, 1000)
+    for i := range arr {
+        arr[i] = i % 10 // 大量重复元素
+    }
+    
+    b.ResetTimer()
+    for i := 0; i < b.N; i++ {
+        temp := make([]int, len(arr))
+        copy(temp, arr)
+        QuickSort3Way(temp)
+    }
+}
+</code></pre>
+            </section>
+            
+            <section class="features">
+                <h2>算法特点</h2>
+                <div class="feature-grid">
+                    <div class="feature-item">
+                        <h3>⚡ 高效排序</h3>
+                        <p>平均O(n log n)时间复杂度，实际应用中最快</p>
+                    </div>
+                    <div class="feature-item">
+                        <h3>🔀 分治策略</h3>
+                        <p>递归分解问题，原地排序节省空间</p>
+                    </div>
+                    <div class="feature-item">
+                        <h3>🎯 优化版本</h3>
+                        <p>三路快排、随机化、迭代等多种优化</p>
+                    </div>
+                    <div class="feature-item">
+                        <h3>📚 经典算法</h3>
+                        <p>最常用的排序算法，面试必备</p>
+                    </div>
+                </div>
+            </section>
+        </main>
+        
+        <footer>
+            <a href="index.html" class="back-link">← 返回首页</a>
+        </footer>
+    </div>
+    
+    <script>
+        hljs.highlightAll();
+    </script>
+</body>
+</html>

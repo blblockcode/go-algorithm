@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>三数之和 - Go实现</title>
+    <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/atom-one-dark.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/go.min.js"></script>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <a href="index.html" class="back-link">← 返回首页</a>
+            <h1>三数之和</h1>
+            <p class="subtitle">使用Go实现的排序+双指针算法</p>
+        </header>
+        
+        <main>
+            <section class="description">
+                <h2>问题描述</h2>
+                <p>给定一个包含 n 个整数的数组 <code>nums</code>，判断是否存在三个元素 a, b, c，使得 a + b + c = 0？找出所有满足条件且不重复的三元组。</p>
+                <h3>示例：</h3>
+                <ul>
+                    <li>输入：nums = [-1, 0, 1, 2, -1, -4]</li>
+                    <li>输出：[[-1, -1, 2], [-1, 0, 1]]</li>
+                    <li>解释：不包含重复的三元组</li>
+                </ul>
+            </section>
+            
+            <section class="code-section">
+                <h2>双指针解法</h2>
+                <p>时间复杂度：O(n²)，空间复杂度：O(1)</p>
+                <pre><code class="language-go">package main
+
+import (
+    "fmt"
+    "sort"
+)
+
+func threeSum(nums []int) [][]int {
+    sort.Ints(nums)
+    result := [][]int{}
+    
+    for i := 0; i < len(nums)-2; i++ {
+        // 跳过重复元素
+        if i > 0 && nums[i] == nums[i-1] {
+            continue
+        }
+        
+        left, right := i+1, len(nums)-1
+        
+        for left < right {
+            sum := nums[i] + nums[left] + nums[right]
+            
+            if sum == 0 {
+                result = append(result, []int{nums[i], nums[left], nums[right]})
+                
+                // 跳过重复元素
+                for left < right && nums[left] == nums[left+1] {
+                    left++
+                }
+                for left < right && nums[right] == nums[right-1] {
+                    right--
+                }
+                
+                left++
+                right--
+            } else if sum < 0 {
+                left++
+            } else {
+                right--
+            }
+        }
+    }
+    
+    return result
+}
+
+func main() {
+    nums := []int{-1, 0, 1, 2, -1, -4}
+    result := threeSum(nums)
+    
+    fmt.Printf("输入: %v\n", nums)
+    fmt.Printf("输出: %v\n", result)
+    // 输出: [[-1 -1 2] [-1 0 1]]
+}
+</code></pre>
+
+                <h2>算法思路</h2>
+                <pre><code class="language-go">// 1. 排序数组
+// 2. 固定第一个数，用双指针查找另外两个数
+// 3. 去重：跳过相同的元素避免重复结果
+
+/*
+示例：nums = [-4, -1, -1, 0, 1, 2]
+        ↑   ↑              ↑
+        i   left          right
+
+i = 0: nums[i] = -4
+    left = 1, right = 5
+    -4 + (-1) + 2 = -3 < 0, left++
+    -4 + (-1) + 2 = -3 < 0, left++
+    -4 + 0 + 2 = -2 < 0, left++
+    -4 + 1 + 2 = -1 < 0, left++
+    
+i = 1: nums[i] = -1
+    left = 2, right = 5
+    -1 + (-1) + 2 = 0 ✓ 找到 [-1, -1, 2]
+    跳过重复的 -1
+    -1 + 0 + 1 = 0 ✓ 找到 [-1, 0, 1]
+*/
+</code></pre>
+
+                <h2>完整测试代码</h2>
+                <pre><code class="language-go">package main
+
+import (
+    "fmt"
+    "reflect"
+    "testing"
+)
+
+func TestThreeSum(t *testing.T) {
+    testCases := []struct {
+        nums []int
+        want [][]int
+    }{
+        {
+            []int{-1, 0, 1, 2, -1, -4},
+            [][]int{{-1, -1, 2}, {-1, 0, 1}},
+        },
+        {
+            []int{0, 0, 0},
+            [][]int{{0, 0, 0}},
+        },
+        {
+            []int{},
+            [][]int{},
+        },
+        {
+            []int{-2, 0, 1, 1, 2},
+            [][]int{{-2, 0, 2}, {-2, 1, 1}},
+        },
+    }
+    
+    for _, tc := range testCases {
+        got := threeSum(tc.nums)
+        if !reflect.DeepEqual(got, tc.want) {
+            t.Errorf("threeSum(%v) = %v; want %v", 
+                tc.nums, got, tc.want)
+        }
+    }
+}
+
+// 性能测试
+func BenchmarkThreeSum(b *testing.B) {
+    nums := []int{-4, -2, -2, -2, 0, 1, 2, 2, 2, 3, 3, 4, 4, 6, 6}
+    
+    b.ResetTimer()
+    for i := 0; i < b.N; i++ {
+        threeSum(nums)
+    }
+}
+</code></pre>
+            </section>
+            
+            <section class="features">
+                <h2>算法特点</h2>
+                <div class="feature-grid">
+                    <div class="feature-item">
+                        <h3>🎯 双指针</h3>
+                        <p>排序后使用双指针夹逼，将O(n³)优化到O(n²)</p>
+                    </div>
+                    <div class="feature-item">
+                        <h3>🚫 去重处理</h3>
+                        <p>通过跳过重复元素，确保结果不包含重复三元组</p>
+                    </div>
+                    <div class="feature-item">
+                        <h3>⚡ 高效搜索</h3>
+                        <p>利用排序数组的有序性，快速定位目标组合</p>
+                    </div>
+                    <div class="feature-item">
+                        <h3>💡 经典算法</h3>
+                        <p>LeetCode热门题目，面试高频考点</p>
+                    </div>
+                </div>
+            </section>
+        </main>
+        
+        <footer>
+            <a href="index.html" class="back-link">← 返回首页</a>
+        </footer>
+    </div>
+    
+    <script>
+        hljs.highlightAll();
+    </script>
+</body>
+</html>

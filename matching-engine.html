@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>简单撮合引擎 - Go实现</title>
+    <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/atom-one-dark.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/go.min.js"></script>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <a href="index.html" class="back-link">← 返回首页</a>
+            <h1>简单撮合引擎</h1>
+            <p class="subtitle">使用Go实现的交易撮合引擎</p>
+        </header>
+        
+        <main>
+            <section class="description">
+                <h2>项目简介</h2>
+                <p>这是一个使用Go语言实现的简单交易撮合引擎，支持以下功能：</p>
+                <ul>
+                    <li>限价单（Limit Order）匹配</li>
+                    <li>市价单（Market Order）匹配</li>
+                    <li>买卖订单簿管理</li>
+                    <li>价格优先、时间优先的撮合规则</li>
+                </ul>
+            </section>
+            
+            <section class="code-section">
+                <h2>核心代码实现</h2>
+                
+                <h3>订单结构定义</h3>
+                <pre><code class="language-go">package main
+
+import (
+    "container/heap"
+    "fmt"
+    "time"
+)
+
+// OrderType 订单类型
+type OrderType int
+
+const (
+    Limit  OrderType = iota // 限价单
+    Market                  // 市价单
+)
+
+// OrderSide 订单方向
+type OrderSide int
+
+const (
+    Buy  OrderSide = iota // 买单
+    Sell                  // 卖单
+)
+
+// Order 订单结构
+type Order struct {
+    ID        string
+    Type      OrderType
+    Side      OrderSide
+    Price     float64
+    Quantity  float64
+    Timestamp time.Time
+}
+
+// Trade 成交记录
+type Trade struct {
+    BuyOrderID  string
+    SellOrderID string
+    Price       float64
+    Quantity    float64
+    Timestamp   time.Time
+}
+</code></pre>
+
+                <h3>订单簿实现</h3>
+                <pre><code class="language-go">// PriceLevel 价格层级
+type PriceLevel struct {
+    Price  float64
+    Orders []*Order
+}
+
+// BuyHeap 买单堆（大顶堆，价格从高到低）
+type BuyHeap []*PriceLevel
+
+func (h BuyHeap) Len() int           { return len(h) }
+func (h BuyHeap) Less(i, j int) bool { return h[i].Price > h[j].Price }
+func (h BuyHeap) Swap(i, j int)      { h[i], h[j] = h[j], h[i] }
+
+func (h *BuyHeap) Push(x interface{}) {
+    *h = append(*h, x.(*PriceLevel))
+}
+
+func (h *BuyHeap) Pop() interface{} {
+    old := *h
+    n := len(old)
+    x := old[n-1]
+    *h = old[0 : n-1]
+    return x
+}
+
+// SellHeap 卖单堆（小顶堆，价格从低到高）
+type SellHeap []*PriceLevel
+
+func (h SellHeap) Len() int           { return len(h) }
+func (h SellHeap) Less(i, j int) bool { return h[i].Price < h[j].Price }
+func (h SellHeap) Swap(i, j int)      { h[i], h[j] = h[j], h[i] }
+
+func (h *SellHeap) Push(x interface{}) {
+    *h = append(*h, x.(*PriceLevel))
+}
+
+func (h *SellHeap) Pop() interface{} {
+    old := *h
+    n := len(old)
+    x := old[n-1]
+    *h = old[0 : n-1]
+    return x
+}
+</code></pre>
+
+                <h3>撮合引擎实现</h3>
+                <pre><code class="language-go">// MatchingEngine 撮合引擎
+type MatchingEngine struct {
+    BuyOrders  *BuyHeap
+    SellOrders *SellHeap
+    Trades     []Trade
+}
+
+// NewMatchingEngine 创建新的撮合引擎
+func NewMatchingEngine() *MatchingEngine {
+    buyHeap := &BuyHeap{}
+    sellHeap := &SellHeap{}
+    heap.Init(buyHeap)
+    heap.Init(sellHeap)
+    
+    return &MatchingEngine{
+        BuyOrders:  buyHeap,
+        SellOrders: sellHeap,
+        Trades:     make([]Trade, 0),
+    }
+}
+
+// AddOrder 添加订单并尝试撮合
+func (me *MatchingEngine) AddOrder(order *Order) {
+    if order.Side == Buy {
+        me.matchBuyOrder(order)
+    } else {
+        me.matchSellOrder(order)
+    }
+}
+
+// matchBuyOrder 匹配买单
+func (me *MatchingEngine) matchBuyOrder(buyOrder *Order) {
+    for buyOrder.Quantity > 0 && me.SellOrders.Len() > 0 {
+        sellLevel := (*me.SellOrders)[0]
+        
+        // 限价单检查价格
+        if buyOrder.Type == Limit && buyOrder.Price < sellLevel.Price {
+            break
+        }
+        
+        sellOrder := sellLevel.Orders[0]
+        
+        // 执行撮合
+        tradeQuantity := min(buyOrder.Quantity, sellOrder.Quantity)
+        trade := Trade{
+            BuyOrderID:  buyOrder.ID,
+            SellOrderID: sellOrder.ID,
+            Price:       sellOrder.Price, // 以卖单价格成交
+            Quantity:    tradeQuantity,
+            Timestamp:   time.Now(),
+        }
+        me.Trades = append(me.Trades, trade)
+        
+        // 更新订单数量
+        buyOrder.Quantity -= tradeQuantity
+        sellOrder.Quantity -= tradeQuantity
+        
+        // 如果卖单完全成交，从订单簿移除
+        if sellOrder.Quantity == 0 {
+            sellLevel.Orders = sellLevel.Orders[1:]
+            if len(sellLevel.Orders) == 0 {
+                heap.Pop(me.SellOrders)
+            }
+        }
+    }
+    
+    // 如果买单还有剩余，加入订单簿
+    if buyOrder.Quantity > 0 && buyOrder.Type == Limit {
+        me.addBuyOrder(buyOrder)
+    }
+}
+
+// matchSellOrder 匹配卖单
+func (me *MatchingEngine) matchSellOrder(sellOrder *Order) {
+    for sellOrder.Quantity > 0 && me.BuyOrders.Len() > 0 {
+        buyLevel := (*me.BuyOrders)[0]
+        
+        // 限价单检查价格
+        if sellOrder.Type == Limit && sellOrder.Price > buyLevel.Price {
+            break
+        }
+        
+        buyOrder := buyLevel.Orders[0]
+        
+        // 执行撮合
+        tradeQuantity := min(buyOrder.Quantity, sellOrder.Quantity)
+        trade := Trade{
+            BuyOrderID:  buyOrder.ID,
+            SellOrderID: sellOrder.ID,
+            Price:       buyOrder.Price, // 以买单价格成交
+            Quantity:    tradeQuantity,
+            Timestamp:   time.Now(),
+        }
+        me.Trades = append(me.Trades, trade)
+        
+        // 更新订单数量
+        buyOrder.Quantity -= tradeQuantity
+        sellOrder.Quantity -= tradeQuantity
+        
+        // 如果买单完全成交，从订单簿移除
+        if buyOrder.Quantity == 0 {
+            buyLevel.Orders = buyLevel.Orders[1:]
+            if len(buyLevel.Orders) == 0 {
+                heap.Pop(me.BuyOrders)
+            }
+        }
+    }
+    
+    // 如果卖单还有剩余，加入订单簿
+    if sellOrder.Quantity > 0 && sellOrder.Type == Limit {
+        me.addSellOrder(sellOrder)
+    }
+}
+
+// addBuyOrder 将买单加入订单簿
+func (me *MatchingEngine) addBuyOrder(order *Order) {
+    for i, level := range *me.BuyOrders {
+        if level.Price == order.Price {
+            (*me.BuyOrders)[i].Orders = append(level.Orders, order)
+            return
+        }
+    }
+    heap.Push(me.BuyOrders, &PriceLevel{
+        Price:  order.Price,
+        Orders: []*Order{order},
+    })
+}
+
+// addSellOrder 将卖单加入订单簿
+func (me *MatchingEngine) addSellOrder(order *Order) {
+    for i, level := range *me.SellOrders {
+        if level.Price == order.Price {
+            (*me.SellOrders)[i].Orders = append(level.Orders, order)
+            return
+        }
+    }
+    heap.Push(me.SellOrders, &PriceLevel{
+        Price:  order.Price,
+        Orders: []*Order{order},
+    })
+}
+
+func min(a, b float64) float64 {
+    if a < b {
+        return a
+    }
+    return b
+}
+</code></pre>
+
+                <h3>使用示例</h3>
+                <pre><code class="language-go">func main() {
+    engine := NewMatchingEngine()
+    
+    // 添加卖单
+    engine.AddOrder(&Order{
+        ID:        "S1",
+        Type:      Limit,
+        Side:      Sell,
+        Price:     100.5,
+        Quantity:  10,
+        Timestamp: time.Now(),
+    })
+    
+    engine.AddOrder(&Order{
+        ID:        "S2",
+        Type:      Limit,
+        Side:      Sell,
+        Price:     101.0,
+        Quantity:  5,
+        Timestamp: time.Now(),
+    })
+    
+    // 添加买单，触发撮合
+    engine.AddOrder(&Order{
+        ID:        "B1",
+        Type:      Limit,
+        Side:      Buy,
+        Price:     100.5,
+        Quantity:  8,
+        Timestamp: time.Now(),
+    })
+    
+    // 打印成交记录
+    fmt.Println("成交记录：")
+    for _, trade := range engine.Trades {
+        fmt.Printf("买单: %s, 卖单: %s, 价格: %.2f, 数量: %.2f\n",
+            trade.BuyOrderID, trade.SellOrderID, trade.Price, trade.Quantity)
+    }
+}
+</code></pre>
+            </section>
+            
+            <section class="features">
+                <h2>关键特性</h2>
+                <div class="feature-grid">
+                    <div class="feature-item">
+                        <h3>📊 价格优先</h3>
+                        <p>买单价格越高越优先，卖单价格越低越优先</p>
+                    </div>
+                    <div class="feature-item">
+                        <h3>⏰ 时间优先</h3>
+                        <p>相同价格的订单按时间先后顺序匹配</p>
+                    </div>
+                    <div class="feature-item">
+                        <h3>🔄 实时撮合</h3>
+                        <p>新订单到达时立即尝试与订单簿中的订单撮合</p>
+                    </div>
+                    <div class="feature-item">
+                        <h3>📈 高效算法</h3>
+                        <p>使用堆结构实现O(log n)的订单管理效率</p>
+                    </div>
+                </div>
+            </section>
+        </main>
+        
+        <footer>
+            <a href="index.html" class="back-link">← 返回首页</a>
+        </footer>
+    </div>
+    
+    <script>
+        // 初始化代码高亮
+        hljs.highlightAll();
+    </script>
+</body>
+</html>

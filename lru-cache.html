@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LRU缓存 - Go实现</title>
+    <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/atom-one-dark.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/go.min.js"></script>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <a href="index.html" class="back-link">← 返回首页</a>
+            <h1>LRU缓存</h1>
+            <p class="subtitle">使用Go实现的最近最少使用缓存</p>
+        </header>
+        
+        <main>
+            <section class="description">
+                <h2>算法说明</h2>
+                <p>LRU (Least Recently Used) 是一种缓存淘汰策略，当缓存满时，移除最久未使用的项。</p>
+                <h3>特点：</h3>
+                <ul>
+                    <li>Get 和 Put 操作都是 O(1) 时间复杂度</li>
+                    <li>使用哈希表 + 双向链表实现</li>
+                    <li>哈希表提供快速查找，双向链表维护访问顺序</li>
+                </ul>
+            </section>
+            
+            <section class="code-section">
+                <h2>核心实现</h2>
+                <p>时间复杂度：O(1)，空间复杂度：O(capacity)</p>
+                <pre><code class="language-go">package main
+
+import "fmt"
+
+// Node 双向链表节点
+type Node struct {
+    Key   int
+    Value int
+    Prev  *Node
+    Next  *Node
+}
+
+// LRUCache LRU缓存结构
+type LRUCache struct {
+    capacity int
+    cache    map[int]*Node
+    head     *Node // 虚拟头节点
+    tail     *Node // 虚拟尾节点
+}
+
+// NewLRUCache 创建LRU缓存
+func NewLRUCache(capacity int) *LRUCache {
+    head := &Node{}
+    tail := &Node{}
+    head.Next = tail
+    tail.Prev = head
+    
+    return &LRUCache{
+        capacity: capacity,
+        cache:    make(map[int]*Node),
+        head:     head,
+        tail:     tail,
+    }
+}
+
+// Get 获取值
+func (l *LRUCache) Get(key int) int {
+    if node, ok := l.cache[key]; ok {
+        l.moveToHead(node)
+        return node.Value
+    }
+    return -1
+}
+
+// Put 插入或更新
+func (l *LRUCache) Put(key, value int) {
+    if node, ok := l.cache[key]; ok {
+        node.Value = value
+        l.moveToHead(node)
+    } else {
+        newNode := &Node{Key: key, Value: value}
+        l.cache[key] = newNode
+        l.addToHead(newNode)
+        
+        if len(l.cache) > l.capacity {
+            removed := l.removeTail()
+            delete(l.cache, removed.Key)
+        }
+    }
+}
+
+// moveToHead 移动节点到头部
+func (l *LRUCache) moveToHead(node *Node) {
+    l.removeNode(node)
+    l.addToHead(node)
+}
+
+// addToHead 添加节点到头部
+func (l *LRUCache) addToHead(node *Node) {
+    node.Prev = l.head
+    node.Next = l.head.Next
+    l.head.Next.Prev = node
+    l.head.Next = node
+}
+
+// removeNode 移除节点
+func (l *LRUCache) removeNode(node *Node) {
+    node.Prev.Next = node.Next
+    node.Next.Prev = node.Prev
+}
+
+// removeTail 移除尾部节点
+func (l *LRUCache) removeTail() *Node {
+    node := l.tail.Prev
+    l.removeNode(node)
+    return node
+}
+
+func main() {
+    cache := NewLRUCache(2)
+    
+    cache.Put(1, 1)
+    cache.Put(2, 2)
+    fmt.Println(cache.Get(1)) // 返回 1
+    
+    cache.Put(3, 3)            // 移除 key 2
+    fmt.Println(cache.Get(2))  // 返回 -1 (未找到)
+    
+    cache.Put(4, 4)            // 移除 key 1
+    fmt.Println(cache.Get(1))  // 返回 -1 (未找到)
+    fmt.Println(cache.Get(3))  // 返回 3
+    fmt.Println(cache.Get(4))  // 返回 4
+}
+</code></pre>
+
+                <h2>泛型实现（Go 1.18+）</h2>
+                <pre><code class="language-go">package main
+
+import "fmt"
+
+// GenericNode 泛型节点
+type GenericNode[K comparable, V any] struct {
+    Key   K
+    Value V
+    Prev  *GenericNode[K, V]
+    Next  *GenericNode[K, V]
+}
+
+// GenericLRUCache 泛型LRU缓存
+type GenericLRUCache[K comparable, V any] struct {
+    capacity int
+    cache    map[K]*GenericNode[K, V]
+    head     *GenericNode[K, V]
+    tail     *GenericNode[K, V]
+}
+
+// NewGenericLRUCache 创建泛型LRU缓存
+func NewGenericLRUCache[K comparable, V any](capacity int) *GenericLRUCache[K, V] {
+    head := &GenericNode[K, V]{}
+    tail := &GenericNode[K, V]{}
+    head.Next = tail
+    tail.Prev = head
+    
+    return &GenericLRUCache[K, V]{
+        capacity: capacity,
+        cache:    make(map[K]*GenericNode[K, V]),
+        head:     head,
+        tail:     tail,
+    }
+}
+
+// Get 获取值
+func (l *GenericLRUCache[K, V]) Get(key K) (V, bool) {
+    if node, ok := l.cache[key]; ok {
+        l.moveToHead(node)
+        return node.Value, true
+    }
+    var zero V
+    return zero, false
+}
+
+// Put 插入
+func (l *GenericLRUCache[K, V]) Put(key K, value V) {
+    if node, ok := l.cache[key]; ok {
+        node.Value = value
+        l.moveToHead(node)
+    } else {
+        newNode := &GenericNode[K, V]{Key: key, Value: value}
+        l.cache[key] = newNode
+        l.addToHead(newNode)
+        
+        if len(l.cache) > l.capacity {
+            removed := l.removeTail()
+            delete(l.cache, removed.Key)
+        }
+    }
+}
+
+// 辅助方法同上...
+func (l *GenericLRUCache[K, V]) moveToHead(node *GenericNode[K, V]) {
+    l.removeNode(node)
+    l.addToHead(node)
+}
+
+func (l *GenericLRUCache[K, V]) addToHead(node *GenericNode[K, V]) {
+    node.Prev = l.head
+    node.Next = l.head.Next
+    l.head.Next.Prev = node
+    l.head.Next = node
+}
+
+func (l *GenericLRUCache[K, V]) removeNode(node *GenericNode[K, V]) {
+    node.Prev.Next = node.Next
+    node.Next.Prev = node.Prev
+}
+
+func (l *GenericLRUCache[K, V]) removeTail() *GenericNode[K, V] {
+    node := l.tail.Prev
+    l.removeNode(node)
+    return node
+}
+
+func main() {
+    // 字符串键，整数值
+    cache := NewGenericLRUCache[string, int](2)
+    cache.Put("a", 1)
+    cache.Put("b", 2)
+    
+    if val, ok := cache.Get("a"); ok {
+        fmt.Printf("a: %d\n", val)
+    }
+}
+</code></pre>
+
+                <h2>带过期时间的LRU</h2>
+                <pre><code class="language-go">package main
+
+import "time"
+
+// ExpiringNode 带过期时间的节点
+type ExpiringNode struct {
+    Key       int
+    Value     int
+    Prev      *ExpiringNode
+    Next      *ExpiringNode
+    ExpireAt  time.Time
+}
+
+// ExpiringLRUCache 带过期的LRU缓存
+type ExpiringLRUCache struct {
+    capacity int
+    cache    map[int]*ExpiringNode
+    head     *ExpiringNode
+    tail     *ExpiringNode
+}
+
+// NewExpiringLRUCache 创建缓存
+func NewExpiringLRUCache(capacity int) *ExpiringLRUCache {
+    head := &ExpiringNode{}
+    tail := &ExpiringNode{}
+    head.Next = tail
+    tail.Prev = head
+    
+    return &ExpiringLRUCache{
+        capacity: capacity,
+        cache:    make(map[int]*ExpiringNode),
+        head:     head,
+        tail:     tail,
+    }
+}
+
+// Get 获取值（检查过期）
+func (l *ExpiringLRUCache) Get(key int) int {
+    if node, ok := l.cache[key]; ok {
+        if time.Now().After(node.ExpireAt) {
+            l.removeNode(node)
+            delete(l.cache, key)
+            return -1
+        }
+        l.moveToHead(node)
+        return node.Value
+    }
+    return -1
+}
+
+// PutWithTTL 插入带过期时间
+func (l *ExpiringLRUCache) PutWithTTL(key, value int, ttl time.Duration) {
+    expireAt := time.Now().Add(ttl)
+    
+    if node, ok := l.cache[key]; ok {
+        node.Value = value
+        node.ExpireAt = expireAt
+        l.moveToHead(node)
+    } else {
+        newNode := &ExpiringNode{
+            Key:      key,
+            Value:    value,
+            ExpireAt: expireAt,
+        }
+        l.cache[key] = newNode
+        l.addToHead(newNode)
+        
+        if len(l.cache) > l.capacity {
+            removed := l.removeTail()
+            delete(l.cache, removed.Key)
+        }
+    }
+}
+
+// 辅助方法同基础实现...
+</code></pre>
+
+                <h2>工作原理演示</h2>
+                <pre><code class="language-go">/*
+LRU缓存工作流程（容量=2）：
+
+初始状态：
+Head <-> Tail
+cache: {}
+
+操作1: Put(1, 1)
+Head <-> [1:1] <-> Tail
+cache: {1: Node(1,1)}
+
+操作2: Put(2, 2)
+Head <-> [2:2] <-> [1:1] <-> Tail
+cache: {1: Node(1,1), 2: Node(2,2)}
+
+操作3: Get(1)  // 访问key=1，移到头部
+Head <-> [1:1] <-> [2:2] <-> Tail
+cache: {1: Node(1,1), 2: Node(2,2)}
+
+操作4: Put(3, 3)  // 超容量，移除最久未用的key=2
+Head <-> [3:3] <-> [1:1] <-> Tail
+cache: {1: Node(1,1), 3: Node(3,3)}
+
+操作5: Get(2)  // key=2已被移除
+返回: -1
+
+链表顺序：最近使用的在头部，最久未用的在尾部
+*/
+</code></pre>
+
+                <h2>扩展功能</h2>
+                <pre><code class="language-go">package main
+
+// Size 获取当前大小
+func (l *LRUCache) Size() int {
+    return len(l.cache)
+}
+
+// Clear 清空缓存
+func (l *LRUCache) Clear() {
+    l.cache = make(map[int]*Node)
+    l.head.Next = l.tail
+    l.tail.Prev = l.head
+}
+
+// Keys 获取所有键（按使用顺序）
+func (l *LRUCache) Keys() []int {
+    keys := make([]int, 0, len(l.cache))
+    for node := l.head.Next; node != l.tail; node = node.Next {
+        keys = append(keys, node.Key)
+    }
+    return keys
+}
+
+// Contains 检查键是否存在
+func (l *LRUCache) Contains(key int) bool {
+    _, ok := l.cache[key]
+    return ok
+}
+
+// Remove 删除指定键
+func (l *LRUCache) Remove(key int) bool {
+    if node, ok := l.cache[key]; ok {
+        l.removeNode(node)
+        delete(l.cache, key)
+        return true
+    }
+    return false
+}
+
+// Print 打印缓存状态
+func (l *LRUCache) Print() {
+    fmt.Printf("LRU Cache (capacity: %d, size: %d)\n", l.capacity, len(l.cache))
+    fmt.Print("Order (recent -> old): ")
+    for node := l.head.Next; node != l.tail; node = node.Next {
+        fmt.Printf("[%d:%d] ", node.Key, node.Value)
+    }
+    fmt.Println()
+}
+</code></pre>
+
+                <h2>完整测试代码</h2>
+                <pre><code class="language-go">package main
+
+import "testing"
+
+func TestLRUCache(t *testing.T) {
+    cache := NewLRUCache(2)
+    
+    cache.Put(1, 1)
+    cache.Put(2, 2)
+    
+    if val := cache.Get(1); val != 1 {
+        t.Errorf("Get(1) = %d; want 1", val)
+    }
+    
+    cache.Put(3, 3) // 移除 key 2
+    
+    if val := cache.Get(2); val != -1 {
+        t.Errorf("Get(2) = %d; want -1", val)
+    }
+    
+    cache.Put(4, 4) // 移除 key 1
+    
+    if val := cache.Get(1); val != -1 {
+        t.Errorf("Get(1) = %d; want -1", val)
+    }
+    
+    if val := cache.Get(3); val != 3 {
+        t.Errorf("Get(3) = %d; want 3", val)
+    }
+    
+    if val := cache.Get(4); val != 4 {
+        t.Errorf("Get(4) = %d; want 4", val)
+    }
+}
+
+func TestLRUCacheUpdate(t *testing.T) {
+    cache := NewLRUCache(2)
+    
+    cache.Put(1, 1)
+    cache.Put(1, 10) // 更新值
+    
+    if val := cache.Get(1); val != 10 {
+        t.Errorf("Get(1) after update = %d; want 10", val)
+    }
+}
+
+func TestLRUCacheSize(t *testing.T) {
+    cache := NewLRUCache(3)
+    
+    cache.Put(1, 1)
+    cache.Put(2, 2)
+    
+    if cache.Size() != 2 {
+        t.Errorf("Size() = %d; want 2", cache.Size())
+    }
+    
+    cache.Put(3, 3)
+    cache.Put(4, 4)
+    
+    if cache.Size() != 3 {
+        t.Errorf("Size() after eviction = %d; want 3", cache.Size())
+    }
+}
+
+// 性能测试
+func BenchmarkLRUCachePut(b *testing.B) {
+    cache := NewLRUCache(1000)
+    
+    b.ResetTimer()
+    for i := 0; i < b.N; i++ {
+        cache.Put(i%1000, i)
+    }
+}
+
+func BenchmarkLRUCacheGet(b *testing.B) {
+    cache := NewLRUCache(1000)
+    for i := 0; i < 1000; i++ {
+        cache.Put(i, i)
+    }
+    
+    b.ResetTimer()
+    for i := 0; i < b.N; i++ {
+        cache.Get(i % 1000)
+    }
+}
+</code></pre>
+            </section>
+            
+            <section class="features">
+                <h2>算法特点</h2>
+                <div class="feature-grid">
+                    <div class="feature-item">
+                        <h3>⚡ O(1)操作</h3>
+                        <p>Get和Put都是常数时间复杂度</p>
+                    </div>
+                    <div class="feature-item">
+                        <h3>🔗 双重结构</h3>
+                        <p>哈希表快速查找，双向链表维护顺序</p>
+                    </div>
+                    <div class="feature-item">
+                        <h3>🎯 淘汰策略</h3>
+                        <p>自动移除最久未使用的项，高效管理内存</p>
+                    </div>
+                    <div class="feature-item">
+                        <h3>💡 经典设计</h3>
+                        <p>LeetCode 146题，系统设计高频考点</p>
+                    </div>
+                </div>
+            </section>
+        </main>
+        
+        <footer>
+            <a href="index.html" class="back-link">← 返回首页</a>
+        </footer>
+    </div>
+    
+    <script>
+        hljs.highlightAll();
+    </script>
+</body>
+</html>

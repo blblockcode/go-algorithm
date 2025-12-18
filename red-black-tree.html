@@ -1,0 +1,615 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>红黑树 - Go实现</title>
+    <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/atom-one-dark.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/go.min.js"></script>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <a href="index.html" class="back-link">← 返回首页</a>
+            <h1>红黑树</h1>
+            <p class="subtitle">使用Go实现的自平衡二叉搜索树</p>
+        </header>
+        
+        <main>
+            <section class="description">
+                <h2>数据结构说明</h2>
+                <p>红黑树是一种自平衡二叉搜索树，通过对节点着色和旋转操作保持树的平衡，确保最坏情况下的查找、插入、删除操作都是O(log n)时间复杂度。</p>
+                <h3>红黑树性质：</h3>
+                <ul>
+                    <li>每个节点是红色或黑色</li>
+                    <li>根节点是黑色</li>
+                    <li>所有叶子节点（NIL）是黑色</li>
+                    <li>红色节点的两个子节点都是黑色（不能有连续的红色节点）</li>
+                    <li>从任一节点到其每个叶子的所有路径都包含相同数目的黑色节点</li>
+                </ul>
+            </section>
+            
+            <section class="code-section">
+                <h2>节点定义</h2>
+                <pre><code class="language-go">package main
+
+import "fmt"
+
+// Color 节点颜色
+type Color bool
+
+const (
+    RED   Color = false
+    BLACK Color = true
+)
+
+// RBNode 红黑树节点
+type RBNode struct {
+    Key    int
+    Color  Color
+    Left   *RBNode
+    Right  *RBNode
+    Parent *RBNode
+}
+
+// RBTree 红黑树
+type RBTree struct {
+    Root *RBNode
+    NIL  *RBNode // 哨兵节点
+}
+
+// NewRBTree 创建红黑树
+func NewRBTree() *RBTree {
+    nil := &RBNode{Color: BLACK}
+    return &RBTree{
+        Root: nil,
+        NIL:  nil,
+    }
+}
+</code></pre>
+
+                <h2>插入操作</h2>
+                <pre><code class="language-go">// Insert 插入节点
+func (t *RBTree) Insert(key int) {
+    node := &RBNode{
+        Key:    key,
+        Color:  RED,
+        Left:   t.NIL,
+        Right:  t.NIL,
+        Parent: t.NIL,
+    }
+    
+    var parent *RBNode = t.NIL
+    current := t.Root
+    
+    // 找到插入位置
+    for current != t.NIL {
+        parent = current
+        if node.Key < current.Key {
+            current = current.Left
+        } else {
+            current = current.Right
+        }
+    }
+    
+    node.Parent = parent
+    
+    if parent == t.NIL {
+        t.Root = node
+    } else if node.Key < parent.Key {
+        parent.Left = node
+    } else {
+        parent.Right = node
+    }
+    
+    // 修复红黑树性质
+    t.insertFixup(node)
+}
+
+// insertFixup 插入后修复
+func (t *RBTree) insertFixup(node *RBNode) {
+    for node.Parent.Color == RED {
+        if node.Parent == node.Parent.Parent.Left {
+            uncle := node.Parent.Parent.Right
+            
+            if uncle.Color == RED {
+                // 情况1：叔叔是红色
+                node.Parent.Color = BLACK
+                uncle.Color = BLACK
+                node.Parent.Parent.Color = RED
+                node = node.Parent.Parent
+            } else {
+                if node == node.Parent.Right {
+                    // 情况2：叔叔是黑色，节点是右孩子
+                    node = node.Parent
+                    t.leftRotate(node)
+                }
+                // 情况3：叔叔是黑色，节点是左孩子
+                node.Parent.Color = BLACK
+                node.Parent.Parent.Color = RED
+                t.rightRotate(node.Parent.Parent)
+            }
+        } else {
+            // 镜像情况
+            uncle := node.Parent.Parent.Left
+            
+            if uncle.Color == RED {
+                node.Parent.Color = BLACK
+                uncle.Color = BLACK
+                node.Parent.Parent.Color = RED
+                node = node.Parent.Parent
+            } else {
+                if node == node.Parent.Left {
+                    node = node.Parent
+                    t.rightRotate(node)
+                }
+                node.Parent.Color = BLACK
+                node.Parent.Parent.Color = RED
+                t.leftRotate(node.Parent.Parent)
+            }
+        }
+    }
+    t.Root.Color = BLACK
+}
+</code></pre>
+
+                <h2>旋转操作</h2>
+                <pre><code class="language-go">// leftRotate 左旋
+func (t *RBTree) leftRotate(x *RBNode) {
+    y := x.Right
+    x.Right = y.Left
+    
+    if y.Left != t.NIL {
+        y.Left.Parent = x
+    }
+    
+    y.Parent = x.Parent
+    
+    if x.Parent == t.NIL {
+        t.Root = y
+    } else if x == x.Parent.Left {
+        x.Parent.Left = y
+    } else {
+        x.Parent.Right = y
+    }
+    
+    y.Left = x
+    x.Parent = y
+}
+
+// rightRotate 右旋
+func (t *RBTree) rightRotate(y *RBNode) {
+    x := y.Left
+    y.Left = x.Right
+    
+    if x.Right != t.NIL {
+        x.Right.Parent = y
+    }
+    
+    x.Parent = y.Parent
+    
+    if y.Parent == t.NIL {
+        t.Root = x
+    } else if y == y.Parent.Left {
+        y.Parent.Left = x
+    } else {
+        y.Parent.Right = x
+    }
+    
+    x.Right = y
+    y.Parent = x
+}
+</code></pre>
+
+                <h2>搜索和遍历</h2>
+                <pre><code class="language-go">// Search 搜索节点
+func (t *RBTree) Search(key int) *RBNode {
+    return t.search(t.Root, key)
+}
+
+func (t *RBTree) search(node *RBNode, key int) *RBNode {
+    if node == t.NIL || key == node.Key {
+        return node
+    }
+    
+    if key < node.Key {
+        return t.search(node.Left, key)
+    }
+    return t.search(node.Right, key)
+}
+
+// Minimum 查找最小值
+func (t *RBTree) Minimum(node *RBNode) *RBNode {
+    for node.Left != t.NIL {
+        node = node.Left
+    }
+    return node
+}
+
+// Maximum 查找最大值
+func (t *RBTree) Maximum(node *RBNode) *RBNode {
+    for node.Right != t.NIL {
+        node = node.Right
+    }
+    return node
+}
+
+// InorderTraversal 中序遍历
+func (t *RBTree) InorderTraversal() []int {
+    result := []int{}
+    t.inorder(t.Root, &result)
+    return result
+}
+
+func (t *RBTree) inorder(node *RBNode, result *[]int) {
+    if node != t.NIL {
+        t.inorder(node.Left, result)
+        *result = append(*result, node.Key)
+        t.inorder(node.Right, result)
+    }
+}
+</code></pre>
+
+                <h2>删除操作</h2>
+                <pre><code class="language-go">// Delete 删除节点
+func (t *RBTree) Delete(key int) {
+    node := t.Search(key)
+    if node == t.NIL {
+        return
+    }
+    
+    t.deleteNode(node)
+}
+
+func (t *RBTree) deleteNode(z *RBNode) {
+    y := z
+    yOriginalColor := y.Color
+    var x *RBNode
+    
+    if z.Left == t.NIL {
+        x = z.Right
+        t.transplant(z, z.Right)
+    } else if z.Right == t.NIL {
+        x = z.Left
+        t.transplant(z, z.Left)
+    } else {
+        y = t.Minimum(z.Right)
+        yOriginalColor = y.Color
+        x = y.Right
+        
+        if y.Parent == z {
+            x.Parent = y
+        } else {
+            t.transplant(y, y.Right)
+            y.Right = z.Right
+            y.Right.Parent = y
+        }
+        
+        t.transplant(z, y)
+        y.Left = z.Left
+        y.Left.Parent = y
+        y.Color = z.Color
+    }
+    
+    if yOriginalColor == BLACK {
+        t.deleteFixup(x)
+    }
+}
+
+// transplant 替换子树
+func (t *RBTree) transplant(u, v *RBNode) {
+    if u.Parent == t.NIL {
+        t.Root = v
+    } else if u == u.Parent.Left {
+        u.Parent.Left = v
+    } else {
+        u.Parent.Right = v
+    }
+    v.Parent = u.Parent
+}
+
+// deleteFixup 删除后修复
+func (t *RBTree) deleteFixup(x *RBNode) {
+    for x != t.Root && x.Color == BLACK {
+        if x == x.Parent.Left {
+            w := x.Parent.Right
+            
+            if w.Color == RED {
+                w.Color = BLACK
+                x.Parent.Color = RED
+                t.leftRotate(x.Parent)
+                w = x.Parent.Right
+            }
+            
+            if w.Left.Color == BLACK && w.Right.Color == BLACK {
+                w.Color = RED
+                x = x.Parent
+            } else {
+                if w.Right.Color == BLACK {
+                    w.Left.Color = BLACK
+                    w.Color = RED
+                    t.rightRotate(w)
+                    w = x.Parent.Right
+                }
+                
+                w.Color = x.Parent.Color
+                x.Parent.Color = BLACK
+                w.Right.Color = BLACK
+                t.leftRotate(x.Parent)
+                x = t.Root
+            }
+        } else {
+            // 镜像情况
+            w := x.Parent.Left
+            
+            if w.Color == RED {
+                w.Color = BLACK
+                x.Parent.Color = RED
+                t.rightRotate(x.Parent)
+                w = x.Parent.Left
+            }
+            
+            if w.Right.Color == BLACK && w.Left.Color == BLACK {
+                w.Color = RED
+                x = x.Parent
+            } else {
+                if w.Left.Color == BLACK {
+                    w.Right.Color = BLACK
+                    w.Color = RED
+                    t.leftRotate(w)
+                    w = x.Parent.Left
+                }
+                
+                w.Color = x.Parent.Color
+                x.Parent.Color = BLACK
+                w.Left.Color = BLACK
+                t.rightRotate(x.Parent)
+                x = t.Root
+            }
+        }
+    }
+    x.Color = BLACK
+}
+</code></pre>
+
+                <h2>使用示例</h2>
+                <pre><code class="language-go">func main() {
+    tree := NewRBTree()
+    
+    // 插入节点
+    values := []int{7, 3, 18, 10, 22, 8, 11, 26}
+    for _, v := range values {
+        tree.Insert(v)
+        fmt.Printf("插入 %d\n", v)
+    }
+    
+    // 中序遍历（有序输出）
+    fmt.Println("中序遍历:", tree.InorderTraversal())
+    // 输出: [3 7 8 10 11 18 22 26]
+    
+    // 搜索
+    node := tree.Search(10)
+    if node != tree.NIL {
+        fmt.Printf("找到节点: %d, 颜色: ", node.Key)
+        if node.Color == RED {
+            fmt.Println("红色")
+        } else {
+            fmt.Println("黑色")
+        }
+    }
+    
+    // 删除节点
+    tree.Delete(18)
+    fmt.Println("删除18后:", tree.InorderTraversal())
+    // 输出: [3 7 8 10 11 22 26]
+    
+    // 查找最小值和最大值
+    if tree.Root != tree.NIL {
+        min := tree.Minimum(tree.Root)
+        max := tree.Maximum(tree.Root)
+        fmt.Printf("最小值: %d, 最大值: %d\n", min.Key, max.Key)
+    }
+}
+</code></pre>
+
+                <h2>旋转演示</h2>
+                <pre><code class="language-go">/*
+左旋示例：
+      x                y
+     / \              / \
+    a   y    =>      x   c
+       / \          / \
+      b   c        a   b
+
+右旋示例：
+      y                x
+     / \              / \
+    x   c    =>      a   y
+   / \                  / \
+  a   b                b   c
+
+
+插入修复情况：
+情况1：叔叔是红色
+      B(爷爷)           R(爷爷)
+     / \              / \
+    R   R(叔叔) =>   B   B
+   /                /
+  R(新节点)        R
+
+情况2：叔叔是黑色，新节点是右孩子（转为情况3）
+      B               B
+     / \             / \
+    R   B    =>     R   B
+     \             /
+      R(新)       R
+
+情况3：叔叔是黑色，新节点是左孩子
+      B               R
+     / \             / \
+    R   B    =>     B   B
+   /                 \
+  R(新)               原R
+
+
+红黑树示例：
+        7(B)
+       /    \
+     3(R)   18(R)
+           /    \
+        10(B)  22(B)
+       /  \      \
+     8(R) 11(R) 26(R)
+
+性质验证：
+1. 所有节点都是红色或黑色 ✓
+2. 根节点是黑色 ✓
+3. 叶子节点(NIL)是黑色 ✓
+4. 红色节点的子节点都是黑色 ✓
+5. 从根到叶子的黑色节点数相同 ✓
+*/
+</code></pre>
+
+                <h2>完整测试代码</h2>
+                <pre><code class="language-go">package main
+
+import (
+    "reflect"
+    "testing"
+)
+
+func TestRBTreeInsert(t *testing.T) {
+    tree := NewRBTree()
+    values := []int{7, 3, 18, 10, 22, 8, 11, 26}
+    
+    for _, v := range values {
+        tree.Insert(v)
+    }
+    
+    want := []int{3, 7, 8, 10, 11, 18, 22, 26}
+    got := tree.InorderTraversal()
+    
+    if !reflect.DeepEqual(got, want) {
+        t.Errorf("InorderTraversal = %v; want %v", got, want)
+    }
+    
+    // 验证根节点是黑色
+    if tree.Root.Color != BLACK {
+        t.Error("Root should be BLACK")
+    }
+}
+
+func TestRBTreeSearch(t *testing.T) {
+    tree := NewRBTree()
+    values := []int{7, 3, 18, 10, 22}
+    
+    for _, v := range values {
+        tree.Insert(v)
+    }
+    
+    node := tree.Search(10)
+    if node == tree.NIL || node.Key != 10 {
+        t.Error("Search(10) failed")
+    }
+    
+    node = tree.Search(99)
+    if node != tree.NIL {
+        t.Error("Search(99) should return NIL")
+    }
+}
+
+func TestRBTreeDelete(t *testing.T) {
+    tree := NewRBTree()
+    values := []int{7, 3, 18, 10, 22, 8, 11, 26}
+    
+    for _, v := range values {
+        tree.Insert(v)
+    }
+    
+    tree.Delete(18)
+    want := []int{3, 7, 8, 10, 11, 22, 26}
+    got := tree.InorderTraversal()
+    
+    if !reflect.DeepEqual(got, want) {
+        t.Errorf("After delete, InorderTraversal = %v; want %v", got, want)
+    }
+}
+
+func TestRBTreeMinMax(t *testing.T) {
+    tree := NewRBTree()
+    values := []int{7, 3, 18, 10, 22}
+    
+    for _, v := range values {
+        tree.Insert(v)
+    }
+    
+    min := tree.Minimum(tree.Root)
+    if min.Key != 3 {
+        t.Errorf("Minimum = %d; want 3", min.Key)
+    }
+    
+    max := tree.Maximum(tree.Root)
+    if max.Key != 22 {
+        t.Errorf("Maximum = %d; want 22", max.Key)
+    }
+}
+
+// 性能测试
+func BenchmarkRBTreeInsert(b *testing.B) {
+    tree := NewRBTree()
+    
+    b.ResetTimer()
+    for i := 0; i < b.N; i++ {
+        tree.Insert(i)
+    }
+}
+
+func BenchmarkRBTreeSearch(b *testing.B) {
+    tree := NewRBTree()
+    for i := 0; i < 1000; i++ {
+        tree.Insert(i)
+    }
+    
+    b.ResetTimer()
+    for i := 0; i < b.N; i++ {
+        tree.Search(i % 1000)
+    }
+}
+</code></pre>
+            </section>
+            
+            <section class="features">
+                <h2>红黑树特点</h2>
+                <div class="feature-grid">
+                    <div class="feature-item">
+                        <h3>⚖️ 自平衡</h3>
+                        <p>通过着色和旋转保持树的平衡</p>
+                    </div>
+                    <div class="feature-item">
+                        <h3>⚡ O(log n)</h3>
+                        <p>查找、插入、删除都保证对数时间</p>
+                    </div>
+                    <div class="feature-item">
+                        <h3>🎯 实际应用</h3>
+                        <p>C++ STL map/set，Java TreeMap底层实现</p>
+                    </div>
+                    <div class="feature-item">
+                        <h3>💡 经典结构</h3>
+                        <p>比AVL树更高效，插入删除旋转次数少</p>
+                    </div>
+                </div>
+            </section>
+        </main>
+        
+        <footer>
+            <a href="index.html" class="back-link">← 返回首页</a>
+        </footer>
+    </div>
+    
+    <script>
+        hljs.highlightAll();
+    </script>
+</body>
+</html>
